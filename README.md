@@ -22,7 +22,7 @@ See [Project 2 Instruction.md](Project%202%20Instruction.md) for the full assign
 
 CSV files are excluded in `.gitignore` so large datasets are not tracked in Git history.
 
-1. Download the dataset CSV from the [Toronto Police Bicycle Thefts Open Data portal](https://data.torontopolice.on.ca/datasets/bicycle-thefts) (or obtain the shared group copy).
+1. Download the dataset CSV from the [Toronto Police Bicycle Thefts Open Data portal](https://data.tps.ca/datasets/a89d10d5e28444ceb0c8d1d4c0ee39cc/explore?location=21.918618%2C-39.811113%2C3) (or obtain the shared group copy).
 2. Place the file in the repository root with the filename expected by `Group5_Exploration.py`:
    ```text
    Bicycle_Thefts_Open_Data_-8919999175893776292.csv
