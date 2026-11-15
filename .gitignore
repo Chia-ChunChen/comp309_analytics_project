@@ -23,5 +23,6 @@ Thumbs.db
 .env.*
 *.pem
 
-# Datasets
+# Datasets & reference documents
 *.csv
+*.pdf
