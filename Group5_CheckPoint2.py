@@ -371,11 +371,360 @@ plt.title('Basic Decision Tree (max_depth=3, Balanced Weight)')
 plt.show()
 
 # TODO (留給負責 Decision Tree 的組員補上):
+# Decision Tree Optimization
+# Completed by Xinya Tang
 # 1. 補上 Exercise 8 的 for 迴圈測試 max_depth = 1 到 10 (Pruning) 並紀錄表格。
-# 2. 補上 10-Fold Cross Validation (KFold + cross_val_score)。
-# 3. 補上 Confusion Matrix 熱力圖與 ROC Curve（作業評分必備！）。
-# 4. 嘗試把 1C 算出的 REPORT_DELAY_DAYS 加入特徵，測試是否能提升 Recall / Precision
+#%% Step 5.1: Decision Tree Pruning
 
+pruning_results = []
+
+for depth in range(1, 11):
+
+    dt_pruned = DecisionTreeClassifier(
+        criterion='entropy',
+        max_depth=depth,
+        min_samples_split=20,
+        class_weight='balanced',
+        random_state=99
+    )
+
+    dt_pruned.fit(trainX, trainY)
+
+    train_predict = dt_pruned.predict(trainX)
+
+    accuracy = metrics.accuracy_score(
+        trainY, train_predict
+    )
+
+    recall = metrics.recall_score(
+        trainY, train_predict
+    )
+
+    precision = metrics.precision_score(
+        trainY, train_predict,
+        zero_division=0
+    )
+
+    f1 = metrics.f1_score(
+        trainY, train_predict,
+        zero_division=0
+    )
+
+    pruning_results.append([
+        depth, accuracy, recall, precision, f1
+    ])
+
+pruning_table = pd.DataFrame(
+    pruning_results,
+    columns=[
+        'Max Depth',
+        'Train Accuracy',
+        'Train Recall',
+        'Train Precision',
+        'Train F1 Score'
+    ]
+)
+
+print("\n--- Step 5.1: Decision Tree Pruning ---")
+print(pruning_table)
+
+# 2. 補上 10-Fold Cross Validation (KFold + cross_val_score)。
+
+#%% Step 5.2: 10-Fold Cross Validation
+
+from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import cross_val_score
+
+crossvalidation = StratifiedKFold(
+    n_splits=10,
+    shuffle=True,
+    random_state=99
+)
+
+cv_results = []
+
+for depth in range(1, 11):
+
+    dt_cv = DecisionTreeClassifier(
+        criterion='entropy',
+        max_depth=depth,
+        min_samples_split=20,
+        class_weight='balanced',
+        random_state=99
+    )
+
+    accuracy = np.mean(cross_val_score(
+        dt_cv, trainX, trainY,
+        scoring='accuracy',
+        cv=crossvalidation,
+        n_jobs=1
+    ))
+
+    recall = np.mean(cross_val_score(
+        dt_cv, trainX, trainY,
+        scoring='recall',
+        cv=crossvalidation,
+        n_jobs=1
+    ))
+
+    precision = np.mean(cross_val_score(
+        dt_cv, trainX, trainY,
+        scoring='precision',
+        cv=crossvalidation,
+        n_jobs=1
+    ))
+
+    f1 = np.mean(cross_val_score(
+        dt_cv, trainX, trainY,
+        scoring='f1',
+        cv=crossvalidation,
+        n_jobs=1
+    ))
+
+    cv_results.append([
+        depth, accuracy, recall, precision, f1
+    ])
+
+cv_table = pd.DataFrame(
+    cv_results,
+    columns=[
+        'Max Depth',
+        'CV Accuracy',
+        'CV Recall',
+        'CV Precision',
+        'CV F1 Score'
+    ]
+)
+
+print("\n--- Step 5.2: 10-Fold Cross Validation ---")
+print(cv_table)
+
+# Training vs Cross Validation F1 Score
+
+plt.figure(figsize=(9, 5))
+
+plt.plot(
+    pruning_table['Max Depth'],
+    pruning_table['Train F1 Score'],
+    marker='o',
+    label='Training F1 Score'
+)
+
+plt.plot(
+    cv_table['Max Depth'],
+    cv_table['CV F1 Score'],
+    marker='s',
+    label='Cross Validation F1 Score'
+)
+
+plt.axvline(
+    x=2,
+    color='gray',
+    linestyle='--',
+    label='Selected Depth = 2'
+)
+
+plt.xlabel('Max Depth')
+plt.ylabel('F1 Score')
+plt.title('Decision Tree: Training vs Cross Validation')
+plt.xticks(range(1, 11))
+plt.legend()
+plt.grid(alpha=0.3)
+plt.tight_layout()
+plt.show()
+# 3. 補上 Confusion Matrix 熱力圖與 ROC Curve（作業評分必備！）。
+
+#%% Step 5.3: Optimized Decision Tree Evaluation
+
+best_depth = int(
+    cv_table.loc[
+        cv_table['CV F1 Score'].idxmax(),
+        'Max Depth'
+    ]
+)
+
+dt_optimized = DecisionTreeClassifier(
+    criterion='entropy',
+    max_depth=best_depth,
+    min_samples_split=20,
+    class_weight='balanced',
+    random_state=99
+)
+
+dt_optimized.fit(trainX, trainY)
+
+test_predict = dt_optimized.predict(testX)
+
+test_probability = dt_optimized.predict_proba(testX)[:, 1]
+
+print("\n--- Step 5.3: Optimized Decision Tree ---")
+print("Best Max Depth:", best_depth)
+
+print("Accuracy:",
+      metrics.accuracy_score(testY, test_predict))
+
+print("Recall:",
+      metrics.recall_score(testY, test_predict))
+
+print("Precision:",
+      metrics.precision_score(testY, test_predict,
+                              zero_division=0))
+
+print("F1 Score:",
+      metrics.f1_score(testY, test_predict,
+                       zero_division=0))
+
+print("ROC AUC:",
+      metrics.roc_auc_score(testY, test_probability))
+
+# Confusion Matrix Heatmap
+
+cm_optimized = metrics.confusion_matrix(
+    testY, test_predict
+)
+
+print("\nOptimized Confusion Matrix:")
+print(cm_optimized)
+
+plt.figure(figsize=(7, 5))
+
+sns.heatmap(
+    cm_optimized,
+    annot=True,
+    fmt='d',
+    cmap='Blues',
+    xticklabels=['STOLEN', 'RECOVERED'],
+    yticklabels=['STOLEN', 'RECOVERED']
+)
+
+plt.xlabel('Predicted')
+plt.ylabel('Actual')
+plt.title('Optimized Decision Tree Confusion Matrix')
+plt.tight_layout()
+plt.show()
+
+# ROC Curve
+
+fpr, tpr, thresholds = metrics.roc_curve(
+    testY, test_probability
+)
+
+roc_auc = metrics.auc(fpr, tpr)
+
+plt.figure(figsize=(7, 5))
+
+plt.plot(
+    fpr, tpr,
+    label='Decision Tree (AUC = %.4f)' % roc_auc
+)
+
+plt.plot(
+    [0, 1], [0, 1],
+    linestyle='--',
+    color='gray',
+    label='Random Classifier'
+)
+
+plt.xlabel('False Positive Rate')
+plt.ylabel('True Positive Rate')
+plt.title('Optimized Decision Tree ROC Curve')
+plt.legend()
+plt.tight_layout()
+plt.show()
+# 4. 嘗試把 1C 算出的 REPORT_DELAY_DAYS 加入特徵，測試是否能提升 Recall / Precision
+#%% Step 5.4: Feature Optimization
+
+# Add REPORT_DELAY_DAYS to the existing features
+
+trainX_new = trainX.copy()
+testX_new = testX.copy()
+
+report_delay = df_bin['REPORT_DELAY_DAYS'].copy()
+
+# Replace invalid negative values with NaN
+report_delay = report_delay.where(report_delay >= 0)
+
+# Add the new feature using the original row indexes
+trainX_new['REPORT_DELAY_DAYS'] = report_delay.loc[
+    trainX.index
+]
+
+testX_new['REPORT_DELAY_DAYS'] = report_delay.loc[
+    testX.index
+]
+
+print("\n--- Step 5.4: Feature Optimization ---")
+print("Original Training Shape:", trainX.shape)
+print("New Training Shape:", trainX_new.shape)
+print("Original Testing Shape:", testX.shape)
+print("New Testing Shape:", testX_new.shape)
+
+
+from sklearn.pipeline import make_pipeline
+from sklearn.impute import SimpleImputer
+
+dt_new = make_pipeline(
+    SimpleImputer(strategy='median'),
+
+    DecisionTreeClassifier(
+        criterion='entropy',
+        max_depth=best_depth,
+        min_samples_split=20,
+        class_weight='balanced',
+        random_state=99
+    )
+)
+
+new_cv_results = []
+
+for score in ['accuracy', 'recall', 'precision', 'f1']:
+
+    cv_score = np.mean(cross_val_score(
+        dt_new,
+        trainX_new,
+        trainY,
+        scoring=score,
+        cv=crossvalidation,
+        n_jobs=1
+    ))
+
+    new_cv_results.append(cv_score)
+
+original_cv = cv_table[
+    cv_table['Max Depth'] == best_depth
+].iloc[0]
+
+feature_comparison = pd.DataFrame({
+    'Metric': ['Accuracy', 'Recall', 'Precision', 'F1 Score'],
+
+    'Original Features': [
+        original_cv['CV Accuracy'],
+        original_cv['CV Recall'],
+        original_cv['CV Precision'],
+        original_cv['CV F1 Score']
+    ],
+
+    'With Report Delay': new_cv_results
+})
+
+print("\n--- Feature Comparison (Cross Validation) ---")
+print(feature_comparison)
+
+# Feature Comparison Bar Chart
+
+feature_comparison.set_index('Metric').plot(
+    kind='bar',
+    figsize=(9, 5),
+    color=['steelblue', 'teal']
+)
+
+plt.title('Decision Tree: Before vs After Feature Optimization')
+plt.ylabel('Cross Validation Score')
+plt.xlabel('Evaluation Metrics')
+plt.xticks(rotation=0)
+plt.legend()
+plt.tight_layout()
+plt.show()
 
 #%% 第六步（延伸示範 B）：Clustering (K-Means) 基礎概念（參考 Week 11 Wine 範例）
 """
