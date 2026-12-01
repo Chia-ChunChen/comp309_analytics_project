@@ -102,24 +102,22 @@ print(corr_with_target)
   (4B) 統計各月份 (OCC_MONTH) 的失竊筆數，檢查失竊案件與季節的關聯（多倫多夏季高峰 vs. 冬季銳減）。
 """
 
-# --- 切入點 1：數值特徵依 STATUS 分組比較平均數與中位數 ---
+# --- 切入點 1：數值特徵依 STATUS 分組比較中位數 ---
 cols_to_check = ['BIKE_COST', 'BIKE_SPEED', 'OCC_HOUR', 'OCC_YEAR']
-
-print("\n--- 切入點 1A：STOLEN vs RECOVERED 平均值 (Mean) ---")
-print(df_bin.groupby('STATUS')[cols_to_check].mean())
 
 print("\n--- 切入點 1B：STOLEN vs RECOVERED 中位數 (Median - 較不受離群值干擾) ---")
 print(df_bin.groupby('STATUS')[cols_to_check].median())
 
-# --- 切入點 1C：報案時間差 (REPORT_DATE - OCC_DATE) 是否影響找回率 ---
-# 計算失竊到報案經過幾天，濾掉異常負值，比較 STOLEN 與 RECOVERED 的報案延遲中位數
-occ_dt = pd.to_datetime(df_bin['OCC_DATE'], errors='coerce')
-rep_dt = pd.to_datetime(df_bin['REPORT_DATE'], errors='coerce')
-df_bin['REPORT_DELAY_DAYS'] = (rep_dt - occ_dt).dt.days
-df_delay_valid = df_bin[df_bin['REPORT_DELAY_DAYS'] >= 0]
+# --- 切入點 1C：報案時間差 (以小時計算) 是否影響找回率 ---
+# 注意：OCC_DATE 與 REPORT_DATE 的時間部分只有 04:00/05:00 (UTC 午夜，不含真實時段)，
+# 因此先用 .dt.normalize() 去除時區/夏令時間偏移，再結合 OCC_HOUR 與 REPORT_HOUR 算出精確小時差
+occ_dt = pd.to_datetime(df_bin['OCC_DATE'], errors='coerce').dt.normalize()
+rep_dt = pd.to_datetime(df_bin['REPORT_DATE'], errors='coerce').dt.normalize()
+df_bin['REPORT_DELAY_HOURS'] = (rep_dt - occ_dt).dt.days * 24 + (df_bin['REPORT_HOUR'] - df_bin['OCC_HOUR'])
+df_delay_valid = df_bin[df_bin['REPORT_DELAY_HOURS'] >= 0]
 
-print("\n--- 切入點 1C：STOLEN vs RECOVERED 報案延遲天數 (REPORT_DELAY_DAYS) 中位數與平均 ---")
-print(df_delay_valid.groupby('STATUS')['REPORT_DELAY_DAYS'].agg(['count', 'median', 'mean']))
+print("\n--- 切入點 1C：STOLEN vs RECOVERED 報案延遲小時數 (REPORT_DELAY_HOURS) 中位數與平均 ---")
+print(df_delay_valid.groupby('STATUS')['REPORT_DELAY_HOURS'].agg(['count', 'median', 'mean']))
 
 
 # --- 切入點 2：類別特徵交叉表（算出各類別的「找回率 %」） ---
@@ -143,7 +141,14 @@ table_type_filtered = table_type_filtered.sort_values(by='Recovery_Rate_%', asce
 print("\n--- 切入點 2B：主要車種 (BIKE_TYPE, 案件>=50) 的找回率 (%) ---")
 print(table_type_filtered.head(10))
 
-# TODO (留給組員補上): 用同樣的 crosstab 寫法，檢查 DIVISION (警局分區) 或 OCC_MONTH (月份) 的找回率
+# 2C. 檢查警局分區 (DIVISION)
+table_division = pd.crosstab(df_bin['DIVISION'], df_bin['STATUS'])
+table_division['Total'] = table_division['RECOVERED'] + table_division['STOLEN']
+table_division['Recovery_Rate_%'] = (table_division['RECOVERED'] / table_division['Total']) * 100
+table_division = table_division.sort_values(by='Recovery_Rate_%', ascending=False)
+
+print("\n--- 切入點 2C：各警局分區 (DIVISION) 的找回率 (%) ---")
+print(table_division)
 
 
 # --- 切入點 3：檢查 PRIMARY_OFFENCE 是否有資料洩漏 (Data Leakage) ---
@@ -204,16 +209,16 @@ cost_compare = pd.DataFrame({
 print("\n--- 前後對比 2：STOLEN vs RECOVERED 車價中位數，移除前 vs 移除後 ---")
 print(cost_compare)
 
-# 前後對比 3：報案延遲（中位數與「當天報案」比例）
-df_delay_clean = df_bin[df_bin['REPORT_DELAY_DAYS'] >= 0]
+# 前後對比 3：報案延遲小時數（中位數與平均數），移除前 vs 移除後
+df_delay_clean = df_bin[df_bin['REPORT_DELAY_HOURS'] >= 0]
 delay_compare = pd.DataFrame({
-    'Before_Median_Days': df_delay_valid.groupby('STATUS')['REPORT_DELAY_DAYS'].median(),
-    'After_Median_Days': df_delay_clean.groupby('STATUS')['REPORT_DELAY_DAYS'].median(),
-    'Before_SameDay_%': (df_delay_valid['REPORT_DELAY_DAYS'] == 0).groupby(df_delay_valid['STATUS']).mean() * 100,
-    'After_SameDay_%': (df_delay_clean['REPORT_DELAY_DAYS'] == 0).groupby(df_delay_clean['STATUS']).mean() * 100
+    'Before_Median_Hrs': df_delay_valid.groupby('STATUS')['REPORT_DELAY_HOURS'].median(),
+    'After_Median_Hrs': df_delay_clean.groupby('STATUS')['REPORT_DELAY_HOURS'].median(),
+    'Before_Mean_Hrs': df_delay_valid.groupby('STATUS')['REPORT_DELAY_HOURS'].mean(),
+    'After_Mean_Hrs': df_delay_clean.groupby('STATUS')['REPORT_DELAY_HOURS'].mean()
 })
-print("\n--- 前後對比 3：報案延遲天數，移除前 vs 移除後 ---")
-print(delay_compare)
+print("\n--- 前後對比 3：報案延遲小時數，移除前 vs 移除後 ---")
+print(delay_compare.to_string())
 
 
 # --- 切入點 4：回答教授前半題——只看「失竊單車 (STOLEN)」內部的特徵關聯 ---
@@ -294,10 +299,10 @@ plt.show()
 4. 為什麼年份較早的案件 (OCC_YEAR 較小) 找回比例略高？
    - 現實原因：時間經過越久，失竊車在後續警方路檢或破獲贓車集團時被找回的累積機會越高。
    
-5. （對應 1C 與 3B）：為什麼當天報案（0 天延遲）的車較容易找回？
-   - 數據確認：移除洩漏列前，RECOVERED 當天報案比例 54.5%；因為 PROPERTY - FOUND 常常
-     OCC_DATE = REPORT_DATE，會把這個比例灌高。移除後降到 50%，但仍明顯高於 STOLEN 的 34.5%，
-     所以「越快報案越容易找回」的關聯在清理後依然成立。
+5. （對應 1C 與 3B）：為什麼越快報案的車較容易找回？
+   - 數據確認：移除洩漏列前，RECOVERED 報案延遲中位數 8 小時、平均 105.1 小時；因為 PROPERTY - FOUND
+     常常 OCC_DATE = REPORT_DATE 且同小時登記，會把延遲拉低。移除後中位數升到 13 小時、平均升到 123.8 小時，
+     但仍明顯快於 STOLEN（中位數 23 小時、平均 236.0 小時），所以「越快報案越容易找回」的關聯在清理後依然成立。
    - 現實原因：腳踏車體積小、拆解轉手極快，黃金時間內報案能讓警方在巡邏或查獲現場即時比對失主。
 
 6. （對應切入點 4）：為什麼夏季（6–9 月）失竊量暴增、且不同場所車價不同？多倫多冬季嚴寒降雪導致騎車人數銳減；商業區與公寓住戶多停放中高階單車，而校園與捷運站周邊多為學生與通勤族的平價代步車。
@@ -631,25 +636,25 @@ plt.title('Optimized Decision Tree ROC Curve')
 plt.legend()
 plt.tight_layout()
 plt.show()
-# 4. 嘗試把 1C 算出的 REPORT_DELAY_DAYS 加入特徵，測試是否能提升 Recall / Precision
+# 4. 嘗試把 1C 算出的 REPORT_DELAY_HOURS 加入特徵，測試是否能提升 Recall / Precision
 #%% Step 5.4: Feature Optimization
 
-# Add REPORT_DELAY_DAYS to the existing features
+# Add REPORT_DELAY_HOURS to the existing features
 
 trainX_new = trainX.copy()
 testX_new = testX.copy()
 
-report_delay = df_bin['REPORT_DELAY_DAYS'].copy()
+report_delay = df_bin['REPORT_DELAY_HOURS'].copy()
 
 # Replace invalid negative values with NaN
 report_delay = report_delay.where(report_delay >= 0)
 
 # Add the new feature using the original row indexes
-trainX_new['REPORT_DELAY_DAYS'] = report_delay.loc[
+trainX_new['REPORT_DELAY_HOURS'] = report_delay.loc[
     trainX.index
 ]
 
-testX_new['REPORT_DELAY_DAYS'] = report_delay.loc[
+testX_new['REPORT_DELAY_HOURS'] = report_delay.loc[
     testX.index
 ]
 

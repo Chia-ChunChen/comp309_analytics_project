@@ -93,5 +93,5 @@
 | 欄位名稱 | 資料型態 | 說明 |
 | :---- | :---- | :---- |
 | `IS_RECOVERED` | `int` | `STATUS` 的二元版本（`1` = `RECOVERED`，`0` = `STOLEN`；排除 `UNKNOWN`）。 |
-| `REPORT_DELAY_DAYS` | `int` | 失竊發生日與報案日之間的天數差（`REPORT_DATE - OCC_DATE`）。 |
+| `REPORT_DELAY_HOURS` | `int` | 失竊發生與報案之間的小時數差（將 `REPORT_DATE - OCC_DATE` 正規化後結合 `REPORT_HOUR - OCC_HOUR` 計算）。 |
 | `clust` | `int` | 步驟 6 中由 K-Means 分群模型指派的地理區域標籤（`0`–`3`）。 |

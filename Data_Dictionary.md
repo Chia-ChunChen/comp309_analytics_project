@@ -93,7 +93,7 @@ This document explains all **35 original columns** in `Bicycle_Thefts_Open_Data_
 | Column Name | Data Type | Description |
 | :---- | :---- | :---- |
 | `IS_RECOVERED` | `int` | Binary version of `STATUS` (`1` \= `RECOVERED`, `0` \= `STOLEN`; `UNKNOWN` excluded). |
-| `REPORT_DELAY_DAYS` | `int` | Number of days between occurrence and reporting (`REPORT_DATE - OCC_DATE`). |
+| `REPORT_DELAY_HOURS` | `int` | Number of hours between occurrence and reporting (normalized `REPORT_DATE - OCC_DATE` combined with `REPORT_HOUR - OCC_HOUR`). |
 | `clust` | `int` | Geographic zone label (`0`–`3`) assigned by the K-Means clustering model in Step 6\. |
 
 &nbsp;
