@@ -360,42 +360,28 @@ print(
 """
 
 
-#%% 第五步（延伸示範 A）：Decision Tree 基礎概念（參考教授 Exercise 8 範例）
-"""
-【為什麼在這裡加入 Decision Tree？】
-1. 這是作業規定的必用分類模型之一。
-2. 決策樹的 .feature_importances_（特徵重要性）可以幫我們從「非線性」的角度，
-   再次驗證到底是哪些特徵對判斷 STOLEN / RECOVERED 最重要！
-3. 這裡先用最基礎的寫法跑通概念（只挑幾個基本欄位、先做簡單補值與 Dummy 轉換），
-   進階的資料清理、類別不平衡處理 (SMOTE / class_weight) 與 Pruning 迴圈留給組員擴充。
-"""
+#%% Step 5
 
 from sklearn.model_selection import train_test_split
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.tree import plot_tree
 from sklearn import metrics
 
-# 1. 先挑幾個核心特徵當作基礎示範（故意先不放 PRIMARY_OFFENCE 避免 Data Leakage）
 selected_features = ['BIKE_COST', 'BIKE_SPEED', 'OCC_HOUR', 'OCC_YEAR', 'PREMISES_TYPE', 'BIKE_TYPE']
 dt_data = df_bin[selected_features + ['IS_RECOVERED']].copy()
 
-# 2. 非常基礎的缺失值處理（參考 Exercise 6：數值補中位數，文字補 'Unknown'）
 dt_data['BIKE_COST'] = dt_data['BIKE_COST'].fillna(dt_data['BIKE_COST'].median())
 dt_data['BIKE_SPEED'] = dt_data['BIKE_SPEED'].fillna(dt_data['BIKE_SPEED'].median())
 dt_data['PREMISES_TYPE'] = dt_data['PREMISES_TYPE'].fillna('Unknown')
 dt_data['BIKE_TYPE'] = dt_data['BIKE_TYPE'].fillna('Unknown')
 
-# 3. 切分特徵 X 與目標 Y
 X = dt_data[selected_features]
 Y = dt_data['IS_RECOVERED']
 
-# 4. 參考教授 Decision Tree.py 範例：把文字特徵轉成 0/1 數字 (Dummy Variables)
 X = pd.get_dummies(X, drop_first=True)
 
-# 5. 參考 Exercise 8：80% 訓練集、20% 測試集（加上 stratify=Y 確保 99:1 類別比例一致）
 trainX, testX, trainY, testY = train_test_split(X, Y, test_size=0.2, random_state=99, stratify=Y)
 
-# 6. 參考 Exercise 8：建立基礎決策樹（加上 class_weight='balanced' 稍微對抗 99:1 不平衡）
 dt_basic = DecisionTreeClassifier(
     criterion='entropy',
     max_depth=3,
@@ -405,31 +391,22 @@ dt_basic = DecisionTreeClassifier(
 )
 dt_basic.fit(trainX, trainY)
 
-# 7. 簡單檢查準確率、混淆矩陣與特徵重要性（Exercise 8 練習 2 的概念）
-# 注意：在 99:1 不平衡資料加上 class_weight='balanced' 後，單看 Accuracy 會變低，
-# 必須搭配 Confusion Matrix 才能看出模型是否真的開始抓到 RECOVERED 案件
 testY_predict = dt_basic.predict(testX)
-print("\n--- 第五步：基礎 Decision Tree 測試集準確率與混淆矩陣 ---")
+print("\n--- Baseline Decision Tree Test Accuracy & Confusion Matrix ---")
 print("Accuracy:", metrics.accuracy_score(testY, testY_predict))
-print("Confusion Matrix (列=實際 [STOLEN, RECOVERED], 欄=預測 [STOLEN, RECOVERED]):")
+print("Confusion Matrix (Rows = Actual [STOLEN, RECOVERED], Cols = Predicted [STOLEN, RECOVERED]):")
 print(metrics.confusion_matrix(testY, testY_predict))
 
-# 用基本迴圈印出前幾名重要特徵（不寫複雜語法糖）
 importances = pd.Series(dt_basic.feature_importances_, index=X.columns)
 importances = importances.sort_values(ascending=False)
-print("\n--- Decision Tree 特徵重要性排行 (Top 8) ---")
+print("\n--- Decision Tree Feature Importance Ranking (Top 8) ---")
 print(importances.head(8))
 
-# 8. 參考教授 Decision Tree.py 範例：畫出淺層決策樹結構（max_depth=3 看得最清楚）
 plt.figure(figsize=(14, 6))
 plot_tree(dt_basic, feature_names=list(X.columns), class_names=['STOLEN', 'RECOVERED'], filled=True, fontsize=8)
 plt.title('Basic Decision Tree (max_depth=3, Balanced Weight)')
 plt.show()
 
-# TODO (留給負責 Decision Tree 的組員補上):
-# Decision Tree Optimization
-# Completed by Xinya Tang
-# 1. 補上 Exercise 8 的 for 迴圈測試 max_depth = 1 到 10 (Pruning) 並紀錄表格。
 #%% Step 5.1: Decision Tree Pruning
 
 pruning_results = []
@@ -483,8 +460,6 @@ pruning_table = pd.DataFrame(
 
 print("\n--- Step 5.1: Decision Tree Pruning ---")
 print(pruning_table)
-
-# 2. 補上 10-Fold Cross Validation (KFold + cross_val_score)。
 
 #%% Step 5.2: 10-Fold Cross Validation
 
@@ -588,7 +563,6 @@ plt.legend()
 plt.grid(alpha=0.3)
 plt.tight_layout()
 plt.show()
-# 3. 補上 Confusion Matrix 熱力圖與 ROC Curve（作業評分必備！）。
 
 #%% Step 5.3: Optimized Decision Tree Evaluation
 
@@ -687,7 +661,7 @@ plt.title('Optimized Decision Tree ROC Curve')
 plt.legend()
 plt.tight_layout()
 plt.show()
-# 4. 嘗試把 1C 算出的 REPORT_DELAY_HOURS 加入特徵，測試是否能提升 Recall / Precision
+
 #%% Step 5.4: Feature Optimization
 
 # Add REPORT_DELAY_HOURS to the existing features
