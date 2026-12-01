@@ -731,57 +731,211 @@ plt.legend()
 plt.tight_layout()
 plt.show()
 
-#%% 第六步（延伸示範 B）：Clustering (K-Means) 基礎概念（參考 Week 11 Wine 範例）
+#%% 第六步：K-Means 分群、K 值比較與案件輪廓
 """
-【為什麼在這裡加入 Clustering (K-Means)？】
-1. 重要觀念：Clustering 是「非監督式學習」，不能直接拿來預測 STOLEN / RECOVERED，
-   但作業第一頁寫說這個系統要「協助多倫多警方針對特定區域加強防盜」。
-2. 所以我們拿「經緯度座標 (LONG_WGS84, LAT_WGS84)」來跑 K-Means，把多倫多的失竊地點
-   依地理距離粗略分成 4 個「地理區域 (Geographic Zones)」（註：K-Means 是依距離切分區域，
-   不是密度熱點偵測，這裡主要是檢查不同地理區塊的案件量與找回率是否有差異），
-   這可以當作專案的創意加分亮點 (5%)，甚至可以把分出來的區域編號當成新特徵加回分類模型！
-3. 以下完全比照 Week 11 Clustering Exercise 的寫法：先做 Min-Max 正規化，再跑 KMeans。
+目的：探索地理區域，以及車價與失竊時間的案件類型。
+沿用前面排除 UNKNOWN 與疑似洩漏罪名之後的 df_bin。
+STATUS / IS_RECOVERED 不參與分群，只用來描述各群的找回比例。
+Elbow 圖輔助觀察；在 K=2..10 中，選抽樣 Silhouette 最高的 K。
+這個選擇只代表目前特徵與候選範圍內的比較，不代表唯一正確的 K。
 """
 
+from matplotlib.colors import BoundaryNorm
 from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+from sklearn.preprocessing import StandardScaler
+from threadpoolctl import threadpool_limits
 
-# 1. 取出經緯度欄位，並濾掉前面 Exploration 發現的異常 (0, 0) 座標
-geo_cond = (df_bin['LAT_WGS84'] > 40) & (df_bin['LONG_WGS84'] < -70)
-df_geo = df_bin[geo_cond][['LONG_WGS84', 'LAT_WGS84', 'STATUS', 'IS_RECOVERED']].copy()
+step6_seed = 42
+step6_sample_limit = 2000
 
-# 重新整理索引編號（避免等等貼上分群標籤時對不齊）
-df_geo = df_geo.reset_index(drop=True)
 
-# 2. 參考 Week 11 Wine 範例：套用 Min-Max Normalization 公式將座標縮放到 0~1 之間
-geo_coords = df_geo[['LONG_WGS84', 'LAT_WGS84']]
-geo_norm = (geo_coords - geo_coords.min()) / (geo_coords.max() - geo_coords.min())
+def compare_kmeans(features, title):
+    """在完整有效資料上訓練，用固定的同一批抽樣列比較 Silhouette。"""
+    features = np.asarray(features, dtype=float)
+    if not np.isfinite(features).all():
+        raise ValueError(title + ': features contain missing/infinite values')
+    max_k = min(10, len(features) - 1, len(np.unique(features, axis=0)))
+    if max_k < 2:
+        raise ValueError(title + ': need at least 3 rows and 2 distinct points')
 
-# 3. 參考 Week 11 Wine 範例：建立基礎 K-Means 模型（這裡先示範分成 4 個地理區域 K=4）
-model_km = KMeans(n_clusters=4, random_state=42, n_init=10)
-model_km.fit(geo_norm)
+    rng = np.random.default_rng(step6_seed)
+    sample_indices = rng.choice(
+        len(features), size=min(step6_sample_limit, len(features)), replace=False
+    )
+    rows = []
+    best_model = None
+    best_score = -np.inf
 
-# 4. 把分群結果貼回資料表，印出 J-score (inertia_)
-df_geo['clust'] = pd.Series(model_km.labels_)
-print("\n--- 第六步：K-Means (K=4) 地理區域分群結果 ---")
-print("K=4 J-score (Inertia):", model_km.inertia_)
-print("\n各地理區域的失竊筆數：")
-print(df_geo['clust'].value_counts().sort_index())
+    # 限制執行緒數，避免小維度資料在多核心環境產生過多排程負擔。
+    with threadpool_limits(limits=2):
+        for k in range(1, max_k + 1):
+            candidate = KMeans(n_clusters=k, random_state=step6_seed, n_init=10)
+            candidate.fit(features)
+            score = np.nan
+            if k >= 2:
+                sample_labels = candidate.labels_[sample_indices]
+                if 1 < len(np.unique(sample_labels)) < len(sample_labels):
+                    score = silhouette_score(features[sample_indices], sample_labels)
+            rows.append({
+                'K': k,
+                'Inertia': candidate.inertia_,
+                'Silhouette': score,
+                'Silhouette_Sample_Size': len(sample_indices) if k >= 2 else 0
+            })
+            if np.isfinite(score) and score > best_score:
+                best_score = score
+                best_model = candidate
 
-# 順便檢查一下每個地理區域的「找回率 (%)」，呼應教授的關聯問題！
-cluster_rec_rate = df_geo.groupby('clust')['IS_RECOVERED'].mean() * 100
-print("\n各地理區域的腳踏車找回率 (%)：")
-print(cluster_rec_rate)
+    if best_model is None:
+        raise ValueError(title + ': no valid Silhouette comparison available')
+    scores = pd.DataFrame(rows)
+    best_k = best_model.n_clusters
+    print('\n--- ' + title + ': K comparison ---')
+    print(scores.round(4).to_string(index=False))
+    print('Selected K:', best_k, '| Sample Silhouette:', round(best_score, 4))
 
-# 5. 參考 Week 11 散佈圖寫法：畫出多倫多腳踏車失竊地理區域分佈圖（像地圖一樣）
-plt.figure(figsize=(8, 6))
-plt.scatter(df_geo['LONG_WGS84'], df_geo['LAT_WGS84'], c=df_geo['clust'], cmap='viridis', s=5, alpha=0.5)
-plt.title('Toronto Bike Theft Geographic Zones (K-Means, K=4)')
-plt.xlabel('Longitude (LONG_WGS84)')
-plt.ylabel('Latitude (LAT_WGS84)')
-plt.colorbar(label='Geographic Zone')
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+    axes[0].plot(scores['K'], scores['Inertia'], marker='o')
+    axes[0].set_title('Elbow Method')
+    axes[0].set_ylabel('Inertia (within-cluster squared distance)')
+    axes[1].plot(scores['K'], scores['Silhouette'], marker='o', color='teal')
+    axes[1].set_title('Silhouette (fixed sample, n=%d)' % len(sample_indices))
+    axes[1].set_ylabel('Mean Silhouette Score')
+    for ax in axes:
+        ax.axvline(best_k, color='gray', linestyle='--', label='Selected K=%d' % best_k)
+        ax.set_xlabel('Number of clusters (K)')
+        ax.set_xticks(scores['K'])
+        ax.grid(alpha=0.25)
+        ax.legend()
+    fig.suptitle(title)
+    fig.tight_layout()
+    plt.show()
+    plt.close(fig)
+    return best_model, scores
+
+
+def cluster_summary(data):
+    """總案件數包含 STOLEN 與 RECOVERED，避免把兩者都標成未找回案件。"""
+    summary = data.groupby('clust').agg(
+        Total_Cases=('STATUS', 'size'),
+        Recovered_Count=('IS_RECOVERED', 'sum'),
+        Median_Cost=('BIKE_COST', 'median')
+    )
+    summary['Stolen_Count'] = summary['Total_Cases'] - summary['Recovered_Count']
+    summary['Recovery_Rate_%'] = (
+        summary['Recovered_Count'] / summary['Total_Cases'] * 100
+    )
+    return summary[['Total_Cases', 'Stolen_Count', 'Recovered_Count',
+                    'Recovery_Rate_%', 'Median_Cost']]
+
+
+print('\n--- Step 6: Clustering ---')
+step6_data = df_bin.copy()
+for column in ['LONG_WGS84', 'LAT_WGS84', 'BIKE_COST', 'OCC_HOUR']:
+    step6_data[column] = pd.to_numeric(step6_data[column], errors='coerce')
+step6_data['IS_RECOVERED'] = (step6_data['STATUS'] == 'RECOVERED').astype(int)
+
+# 6.1 地理分群：用大多倫多周邊的合理範圍排除 (0,0)、缺失及明顯異常座標。
+# 這是座標品質篩選，不是依行政邊界進行 point-in-polygon 判斷。
+geo_cond = (
+    step6_data['LAT_WGS84'].between(43.5, 43.9)
+    & step6_data['LONG_WGS84'].between(-79.7, -79.0)
+)
+df_geo = step6_data.loc[geo_cond].copy()
+# 無效車價不影響地理分群，但不列入各區車價中位數。
+df_geo['BIKE_COST'] = df_geo['BIKE_COST'].where(df_geo['BIKE_COST'] > 0)
+if len(df_geo) < 3:
+    raise ValueError('Step 6: insufficient valid geographic records')
+
+# 用本地平面近似將經緯度轉成公里，保留東西/南北距離的大致比例。
+# 比起分別 Min-Max 縮放兩軸，更容易解釋為地理距離；不是精確測地距離。
+lat_origin = df_geo['LAT_WGS84'].mean()
+lon_origin = df_geo['LONG_WGS84'].mean()
+geo_coords = pd.DataFrame({
+    'East_km': (df_geo['LONG_WGS84'] - lon_origin) * 111.32 * np.cos(np.radians(lat_origin)),
+    'North_km': (df_geo['LAT_WGS84'] - lat_origin) * 111.32
+}, index=df_geo.index)
+
+model_km, geo_k_scores = compare_kmeans(geo_coords, 'Geographic Clustering')
+df_geo['clust'] = model_km.labels_
+geo_summary = cluster_summary(df_geo)
+geo_summary = geo_summary.join(df_geo.groupby('clust').agg(
+    Mean_Longitude=('LONG_WGS84', 'mean'),
+    Mean_Latitude=('LAT_WGS84', 'mean')
+))
+print('\n--- Geographic cluster profiles ---')
+print(geo_summary.round(4).to_string())
+print('Excluded invalid coordinates:', len(step6_data) - len(df_geo))
+
+geo_k = model_km.n_clusters
+cmap_geo = plt.get_cmap('tab10', geo_k)
+norm_geo = BoundaryNorm(np.arange(geo_k + 1) - 0.5, geo_k)
+fig, ax = plt.subplots(figsize=(9, 7))
+points = ax.scatter(df_geo['LONG_WGS84'], df_geo['LAT_WGS84'],
+                    c=df_geo['clust'], cmap=cmap_geo, norm=norm_geo, s=6, alpha=0.45)
+for cluster, row in geo_summary.iterrows():
+    ax.annotate(str(cluster), (row['Mean_Longitude'], row['Mean_Latitude']),
+                fontsize=12, weight='bold', bbox=dict(facecolor='white', alpha=0.8))
+ax.set_aspect(1 / np.cos(np.radians(lat_origin)))
+ax.set_title('Toronto Bike Cases: Geographic Zones (K=%d)' % geo_k)
+ax.set_xlabel('Longitude')
+ax.set_ylabel('Latitude')
+fig.colorbar(points, ax=ax, ticks=range(geo_k), label='Cluster (category ID)')
+fig.tight_layout()
 plt.show()
+plt.close(fig)
 
-# TODO (留給負責 Clustering 的組員補上):
-# 1. 補上 Week 11 課堂要求的 Elbow Method（for k in range(1, 11) 畫 Inertia 折線圖找最佳 K 值）。
-# 2. 補上 Silhouette Score 驗證最佳分群數（註：4 萬筆算 Silhouette 較慢，可先抽樣例如 sample(5000) 計算）。
-# 3. 嘗試把這組分群結果延伸成「高價/平價 vs 失竊時間」的案件分群。
+# 6.2 車價與失竊時段分群：只保留正車價、整數且介於 0..23 的有效時段。
+# 車價缺失、0 或負值不補成典型價格，以免產生人造的價格群。
+# log1p 壓縮高價離群值的影響；不直接把 $120,000 當成一般車價尺度。
+cost_time_cond = (
+    np.isfinite(step6_data['BIKE_COST']) & (step6_data['BIKE_COST'] > 0)
+    & step6_data['OCC_HOUR'].between(0, 23)
+    & (step6_data['OCC_HOUR'] % 1 == 0)
+)
+df_cost_time = step6_data.loc[cost_time_cond].copy()
+if len(df_cost_time) < 3:
+    raise ValueError('Step 6: insufficient valid cost/time records')
+
+cost_scaler = StandardScaler()
+cost_scaled = cost_scaler.fit_transform(np.log1p(df_cost_time[['BIKE_COST']])).ravel()
+hour_angle = 2 * np.pi * df_cost_time['OCC_HOUR'].to_numpy() / 24
+# sin/cos 保持時鐘的圓形距離：23 點與 0 點相鄰，不把午夜當成人為斷點。
+# 使用一個標準化車價維度與單位圓時段特徵；不同權重可能得到不同分群。
+cost_time_features = np.column_stack([cost_scaled, np.sin(hour_angle), np.cos(hour_angle)])
+model_cost_time, cost_time_k_scores = compare_kmeans(
+    cost_time_features, 'Bike Cost and Occurrence Time Clustering'
+)
+df_cost_time['clust'] = model_cost_time.labels_
+cost_time_summary = cluster_summary(df_cost_time)
+cost_time_summary['Modal_Hour'] = df_cost_time.groupby('clust')['OCC_HOUR'].agg(
+    lambda hours: int(hours.mode().iloc[0])
+)
+cost_time_summary['Cost_Q25'] = df_cost_time.groupby('clust')['BIKE_COST'].quantile(0.25)
+cost_time_summary['Cost_Q75'] = df_cost_time.groupby('clust')['BIKE_COST'].quantile(0.75)
+print('\n--- Cost/time cluster profiles ---')
+print(cost_time_summary.round(4).to_string())
+print('Excluded missing/invalid cost or hour:', len(step6_data) - len(df_cost_time))
+
+# 顯示最多 8,000 筆，降低圖面重疊；模型與統計仍使用全部有效資料。
+plot_cost_time = df_cost_time.sample(n=min(8000, len(df_cost_time)), random_state=step6_seed)
+cost_time_k = model_cost_time.n_clusters
+fig, ax = plt.subplots(figsize=(10, 6))
+points = ax.scatter(plot_cost_time['OCC_HOUR'], plot_cost_time['BIKE_COST'],
+                    c=plot_cost_time['clust'], s=8, alpha=0.3,
+                    cmap=plt.get_cmap('tab10', cost_time_k),
+                    norm=BoundaryNorm(np.arange(cost_time_k + 1) - 0.5, cost_time_k))
+ax.set_yscale('log')
+ax.set_xticks(range(0, 24, 2))
+ax.set_xlabel('Occurrence Hour (23:00 and 00:00 are adjacent in the model)')
+ax.set_ylabel('Bike Cost (CAD, logarithmic axis)')
+ax.set_title('Cost / Time Case Types (K=%d; plotted sample n=%d)' %
+             (cost_time_k, len(plot_cost_time)))
+fig.colorbar(points, ax=ax, ticks=range(cost_time_k), label='Cluster (category ID)')
+fig.tight_layout()
+plt.show()
+plt.close(fig)
+
+print('Interpret clusters using their profiles; cluster IDs have no high/low ordering.')
+print('These are reported-case groups, not population theft-risk or causal recovery estimates.')
