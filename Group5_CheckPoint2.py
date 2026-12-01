@@ -460,7 +460,7 @@ However, the dataset does not include the total number of
 bicycles or cyclists at each location. Therefore, these
 findings describe reported cases rather than actual theft risk.
 """
-# Step 4.1: Overall Recovery Rate After Leakage Removal 计算整体找回率
+# Step 4.1: Overall Recovery Rate After Leakage Removal 
 
 print("\n--- Step 4.1: Overall Recovery Rate ---")
 
@@ -473,8 +473,7 @@ print("Recovered Cases:", recovered_cases)
 print("Recovery Rate (%):", round(recovery_rate, 2))
 
 
-# Step 4.2: Correlation After Leakage Removal 	重新计算相关系数
-
+# Step 4.2: Correlation After Leakage Removal 	
 print("\n--- Step 4.2: Correlation After Leakage Removal ---")
 
 numeric_features = ['BIKE_COST', 'BIKE_SPEED', 'OCC_HOUR',
@@ -486,7 +485,7 @@ clean_corr = df_bin[numeric_features].corr()
 print(clean_corr['IS_RECOVERED'].round(4))
 
 
-# Step 4.3: Recovery Rate by Occurrence Year 计算每年的找回率
+# Step 4.3: Recovery Rate by Occurrence Year
 
 print("\n--- Step 4.3: Recovery Rate by Year ---")
 
@@ -502,7 +501,7 @@ year_summary['Recovery_Rate_%'] *= 100
 print(year_summary.round(4))
 
 
-# Step 4.4: Recovery Rate by Reporting Delay 按报案延迟分组
+# Step 4.4: Recovery Rate by Reporting Delay 
 
 print("\n--- Step 4.4: Recovery Rate by Reporting Delay ---")
 
