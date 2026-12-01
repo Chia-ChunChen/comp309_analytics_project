@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-COMP309 Group Project 2 - Step 2: Correlation Analysis, Basic Decision Tree & Clustering
-針對教授問題：What correlation did you find between the stolen bike. Same thing for recovered bike. Why?
+Question: What correlation did you find between the stolen bike. Same thing for recovered bike. Why?
 
 @author: Group 5
 @author: Po-Kai Chao
@@ -9,11 +8,6 @@ COMP309 Group Project 2 - Step 2: Correlation Analysis, Basic Decision Tree & Cl
 @author: Ruifeng Jin
 @author: Huiyu (Diana) Ren
 @author: Xinya Tang
-
-【整體分工概念】
-這支程式先搭好主要骨架與核心概念，部分細節（例如更多圖表、Pruning 迴圈、Elbow Method、
-不平衡資料處理等）刻意保留 # TODO 區塊，讓其他組員接手補上。
-寫法盡量比照教授課堂 Exercise 7b、Exercise 8 與 Week 11 Clustering 的基礎語法。
 """
 
 import os
@@ -22,9 +16,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 import seaborn as sns
 
-# ------------------------------------------------------------------
-# 讀取資料集（自動抓取目前資料夾路徑，不用寫死個人電腦路徑）
-# ------------------------------------------------------------------
+"""
+load data
+"""
 if '__file__' in globals():
     path = os.path.dirname(os.path.abspath(__file__))
 else:
@@ -34,162 +28,120 @@ filename = "Bicycle_Thefts_Open_Data_-8919999175893776292.csv"
 fullpath = os.path.join(path, filename)
 
 df = pd.read_csv(fullpath)
-print("原始資料維度 (筆數, 欄位數):", df.shape)
+print("Raw dataset shape (rows, columns):", df.shape)
 
+#%% Step 1: Initial Exploration via Pearson Correlation
 
-#%% 第一步：我們通常會先從「數值線性相關係數 (Pearson Correlation)」開始檢查——但會發現這不是我們要的
-"""
-【思考邏輯 - 第一步】
-1. 聽到教授問 "correlation"，大部分人的第一反應都是直接算 .corr()（皮爾森相關係數）。
-2. 在上一個檔案的 Plot 6 熱力圖裡，因為目標欄位 STATUS 是文字（STOLEN / RECOVERED / UNKNOWN），
-   所以原本的 .corr() 根本沒有把目標變數算進去，只能用來抓特徵之間的重複欄位（共線性）。
-3. 於是我們這裡做第一個實驗：先排除 UNKNOWN，參考教授 Exercise 7b (Bank.csv) 的寫法，
-   用 np.where() 把 STATUS 轉成數字（RECOVERED = 1, STOLEN = 0），再算一次 .corr()。
-4. 【實驗結果（碰壁了！）】：
-   跑出來會發現所有數值欄位與 IS_RECOVERED 的相關係數都超級接近 0（幾乎都在 -0.03 到 +0.01 之間）。
-   原因有兩個：
-   (a) 類別極度不平衡（STOLEN 約 99% vs. RECOVERED 約 1%），會把線性相關係數壓扁。
-   (b) 這份資料最重要的線索（場所類型、車種、罪名）都是「文字類別」，沒辦法直接算線性相關。
-5. 【結論】：單靠皮爾森相關係數無法回答教授的問題，因此下一步必須轉換方向！
-"""
-
-# 只保留 STOLEN 和 RECOVERED，排除無法判斷的 UNKNOWN
+# Filter out UNKNOWN records and create binary target variable (1 = RECOVERED, 0 = STOLEN)
 cond_stolen = (df['STATUS'] == 'STOLEN')
 cond_recovered = (df['STATUS'] == 'RECOVERED')
 df_bin = df[cond_stolen | cond_recovered].copy()
-
-# 參考 Exercise 7b 寫法：把目標欄位轉成 1 (已找回) 和 0 (未找回)
 df_bin['IS_RECOVERED'] = np.where(df_bin['STATUS'] == 'RECOVERED', 1, 0)
 
-# 檢查 0 與 1 的筆數分佈
-print("\n--- 第一步：目標變數 0/1 筆數統計 ---")
+# Inspect class distribution of the binary target variable
+print("\n--- Step 1: Binary Target (IS_RECOVERED) Class Distribution ---")
 print(df_bin['IS_RECOVERED'].value_counts())
 
-# 挑出純數值欄位，計算跟 IS_RECOVERED 的線性相關係數
+# Select numeric columns and compute Pearson correlation with IS_RECOVERED
 numeric_df = df_bin.select_dtypes(include=[np.number])
 corr_with_target = numeric_df.corr()['IS_RECOVERED'].sort_values(ascending=False)
 
-print("\n--- 第一步結果：各數值欄位與 IS_RECOVERED 的線性相關係數 ---")
+print("\n--- Step 1 Results: Pearson Correlation of Numeric Features with IS_RECOVERED ---")
 print(corr_with_target)
 
-
-#%% 第二步：轉換方向往「分組比較 (Groupby) 與 找回比例 (Crosstab)」檢查——真正該查的 3 個切入點
 """
-【思考邏輯 - 第二步】
-既然整體的 .corr() 看不出東西，我們轉換方向，參考教授 Exercise 7b (Bank.csv) 的分析手法，
-把 STOLEN 和 RECOVERED 分成兩組對比，從以下 4 個切入點尋找真正的關聯：
-
-切入點 1（數值特徵分組對比）：
-  用 groupby('STATUS') 比較「被找回」與「未找回」在車價 (BIKE_COST)、變速 (BIKE_SPEED)、
-  年份 (OCC_YEAR) 的平均值與中位數。
-  （註：因為前面 Exploration 發現車價有 $120,000 極端離群值，所以看中位數 Median 比看平均更準！）
-
-切入點 2（類別特徵改看「找回比例 %」，不看總筆數）：
-  因為 STOLEN 有四萬筆，如果只看筆數長條圖，幾百筆的 RECOVERED 會被淹沒。
-  所以參考 Exercise 7b 的 crosstab，算出每個地點 (PREMISES_TYPE)、車種 (BIKE_TYPE) 的「找回率 (%)」。
-
-切入點 3（檢查假性強關聯 / Data Leakage）：
-  檢查主要罪名 (PRIMARY_OFFENCE) 與找回率的關係。會發現像 'PROPERTY - FOUND'（拾獲物品）
-  找回率高達將近 70%！這時候要特別提醒教授：這不是「造成找回的原因」，而是「車子已經被找回後
-  警察才登記這個罪名」（資料洩漏 Data Leakage），後面訓練模型時必須小心處理或剔除。
-  
-切入點 4（失竊單車內部規律）
-  前面切入點 1～3 都是比較 STOLEN 與 RECOVERED 的差異；這裡單獨取出 STOLEN 資料，
-  正面回答教授前半題「失竊單車本身有哪些規律」：
-  (4A) 依場所類型 (PREMISES_TYPE) 分組，檢查哪種場所失竊最多、以及各場所被偷單車的
-       車價中位數 (BIKE_COST) 與失竊時段中位數 (OCC_HOUR) 是否有關聯
-       （例如商業區與公寓多為高價車，校園與捷運站多為白天平價通勤車）。
-  (4B) 統計各月份 (OCC_MONTH) 的失竊筆數，檢查失竊案件與季節的關聯（多倫多夏季高峰 vs. 冬季銳減）。
+All numeric features show near-zero correlation coefficients with IS_RECOVERED.
+This occurs due to:
+  1. Class imbalance (99.0% STOLEN vs. 1.0% RECOVERED), which attenuates linear correlation.
+  2. Potential non-linear relationships and the exclusion of key categorical features
+     (e.g., PREMISES_TYPE, BIKE_TYPE, PRIMARY_OFFENCE).
 """
 
-# --- 切入點 1：數值特徵依 STATUS 分組比較中位數 ---
+#%% Step 2: Group-Level Comparisons (Groupby) & Recovery Rate Analysis (Crosstab)
+
+# --- 1. Compare Median Numeric Features by STATUS ---
+# Use the median rather than the mean because it is less affected by extreme price outliers
 cols_to_check = ['BIKE_COST', 'BIKE_SPEED', 'OCC_HOUR', 'OCC_YEAR']
 
-print("\n--- 切入點 1B：STOLEN vs RECOVERED 中位數 (Median - 較不受離群值干擾) ---")
+print("\n--- STOLEN vs RECOVERED Medians (Robust Against Outliers) ---")
 print(df_bin.groupby('STATUS')[cols_to_check].median())
 
-# --- 切入點 1C：報案時間差 (以小時計算) 是否影響找回率 ---
-# 注意：OCC_DATE 與 REPORT_DATE 的時間部分只有 04:00/05:00 (UTC 午夜，不含真實時段)，
-# 因此先用 .dt.normalize() 去除時區/夏令時間偏移，再結合 OCC_HOUR 與 REPORT_HOUR 算出精確小時差
+# --- Calculate Reporting Delay (in Hours) by STATUS ---
 occ_dt = pd.to_datetime(df_bin['OCC_DATE'], errors='coerce').dt.normalize()
 rep_dt = pd.to_datetime(df_bin['REPORT_DATE'], errors='coerce').dt.normalize()
 df_bin['REPORT_DELAY_HOURS'] = (rep_dt - occ_dt).dt.days * 24 + (df_bin['REPORT_HOUR'] - df_bin['OCC_HOUR'])
 df_delay_valid = df_bin[df_bin['REPORT_DELAY_HOURS'] >= 0]
 
-print("\n--- 切入點 1C：STOLEN vs RECOVERED 報案延遲小時數 (REPORT_DELAY_HOURS) 中位數與平均 ---")
+print("\n--- STOLEN vs RECOVERED Reporting Delay in Hours (Median & Mean) ---")
 print(df_delay_valid.groupby('STATUS')['REPORT_DELAY_HOURS'].agg(['count', 'median', 'mean']))
 
+"""
+1. Value & Specs: Recovered bikes have a higher median cost ($850 vs. $700) and
+   more gears (16 vs. 12 speeds), suggesting owners of pricier bikes track them more actively.
+2. Time & Year: Occurrence hour is identical (14:00), while recovered cases skew
+   slightly older (2018 vs. 2019) due to a longer window for police recovery.
+3. Reporting Delay: Recovered bikes are reported much faster—median 8.0 hrs vs.
+   23.0 hrs (mean 105.1 vs. 236.1 hrs). Note: Will be re-verified after leakage removal.
+"""
 
-# --- 切入點 2：類別特徵交叉表（算出各類別的「找回率 %」） ---
-# 2A. 檢查失竊場所類型 (PREMISES_TYPE)
+
+# --- 2. Categorical Recovery Rates (Crosstab) ---
+# Recovery rate by premises type (PREMISES_TYPE)
 table_premises = pd.crosstab(df_bin['PREMISES_TYPE'], df_bin['STATUS'])
 table_premises['Total'] = table_premises['RECOVERED'] + table_premises['STOLEN']
 table_premises['Recovery_Rate_%'] = (table_premises['RECOVERED'] / table_premises['Total']) * 100
 table_premises = table_premises.sort_values(by='Recovery_Rate_%', ascending=False)
 
-print("\n--- 切入點 2A：各場所類型 (PREMISES_TYPE) 的找回率 (%) ---")
+print("\n--- Recovery Rate (%) by Premises Type ---")
 print(table_premises)
 
-# 2B. 檢查腳踏車車種 (BIKE_TYPE)
+# Recovery rate by bike type (BIKE_TYPE)
 table_type = pd.crosstab(df_bin['BIKE_TYPE'], df_bin['STATUS'])
 table_type['Total'] = table_type['RECOVERED'] + table_type['STOLEN']
 table_type['Recovery_Rate_%'] = (table_type['RECOVERED'] / table_type['Total']) * 100
-# 只看案件總數 >= 50 的車種，避免樣本太少造成比例失真
+# Filter to bike types with at least 50 cases to avoid small-sample distortion
 table_type_filtered = table_type[table_type['Total'] >= 50]
 table_type_filtered = table_type_filtered.sort_values(by='Recovery_Rate_%', ascending=False)
 
-print("\n--- 切入點 2B：主要車種 (BIKE_TYPE, 案件>=50) 的找回率 (%) ---")
+print("\n--- Recovery Rate (%) by Major Bike Type (Total >= 50) ---")
 print(table_type_filtered.head(10))
 
-# 2C. 檢查警局分區 (DIVISION)
-table_division = pd.crosstab(df_bin['DIVISION'], df_bin['STATUS'])
-table_division['Total'] = table_division['RECOVERED'] + table_division['STOLEN']
-table_division['Recovery_Rate_%'] = (table_division['RECOVERED'] / table_division['Total']) * 100
-table_division = table_division.sort_values(by='Recovery_Rate_%', ascending=False)
+"""
+1. Premises Type: Outside (1.36%) and House (1.20%) initially show the highest recovery
+   rates, while Apartment (0.74%) and Educational (0.39%) are much lower.
+   Note: Outside's lead will be re-checked after removing data leakage.
+2. Bike Type: Distinctive or higher-value types—BMX (2.14%), Road/Racer (1.43%), and
+   Electric (1.25%)—recover more often than Regular (0.76%) or Folding (0.51%) bikes.
+"""
 
-print("\n--- 切入點 2C：各警局分區 (DIVISION) 的找回率 (%) ---")
-print(table_division)
-
-
-# --- 切入點 3：檢查 PRIMARY_OFFENCE 是否有資料洩漏 (Data Leakage) ---
+# --- 3. Data Leakage Detection & Cleaning ---
+# Check recovery rate by primary offence to detect post-recovery entries (data leakage)
 table_offence = pd.crosstab(df_bin['PRIMARY_OFFENCE'], df_bin['STATUS'])
 table_offence['Total'] = table_offence['RECOVERED'] + table_offence['STOLEN']
 table_offence['Recovery_Rate_%'] = (table_offence['RECOVERED'] / table_offence['Total']) * 100
 table_offence_filtered = table_offence[table_offence['Total'] >= 50]
 table_offence_filtered = table_offence_filtered.sort_values(by='Recovery_Rate_%', ascending=False)
 
-print("\n--- 切入點 3：主要罪名 (PRIMARY_OFFENCE) 找回率（檢查 Data Leakage） ---")
+print("\n--- Recovery Rate (%) by Primary Offence (Data Leakage Check) ---")
 print(table_offence_filtered.head(6))
 
 
-# --- 切入點 3B：發現 Data Leakage 後，把「找回後才登記的罪名」整列移除，並做前後對比 ---
-"""
-【思考邏輯 - 切入點 3B】
-1. 只在模型裡拿掉 PRIMARY_OFFENCE 欄位還不夠！這些列本身的 OCC_DATE、PREMISES_TYPE、經緯度
-   記錄的是「車子被找到 / 被查獲的時間與地點」，而不是失竊當下的資訊。
-   例如 PROPERTY - FOUND 大多登記在 Outside（車子在街上被撿到），而且常常 OCC_DATE = REPORT_DATE。
-2. 所以我們把以下「車子找回 / 查獲後才會登記」的罪名整列移除：
-   PROPERTY - FOUND、PROPERTY - RECOVERED、POSSESSION PROPERTY OBC UNDER/OVER（持有贓物）、
-   TRAFFICKING PROPERTY OBC UNDER（販賣贓物）。
-3. FTC（Fail To Comply，違反緩刑 / 保釋條件）類罪名先保留：它是嫌犯違規的紀錄，
-   不能直接判斷是車子找回後才補登，暫時不當作洩漏處理。
-4. 移除前先複製一份 df_bin_raw，下面印出「移除前 vs 移除後」的對比，確認哪些結論會被洩漏影響。
-   之後的切入點 4、第三步圖表、第五步 Decision Tree、第六步 K-Means 全部改用移除後的 df_bin。
-"""
+# Remove rows recorded only after a bike is found or seized (their dates/locations reflect
+# recovery rather than theft); keep FTC (Fail To Comply) offences as they are not clearly post-recovery
 leak_offences = ['PROPERTY - FOUND', 'PROPERTY - RECOVERED',
                  'POSSESSION PROPERTY OBC UNDER', 'POSSESSION PROPERTY OBC OVER',
                  'TRAFFICKING PROPERTY OBC UNDER']
 
-df_bin_raw = df_bin.copy()  # 保留移除前的資料，用來做前後對比
+df_bin_raw = df_bin.copy()  # Save pre-cleaning data for before-vs-after comparison
 leak_cond = df_bin['PRIMARY_OFFENCE'].isin(leak_offences)
 
-print("\n--- 切入點 3B：被移除的 Data Leakage 列數（依 STATUS） ---")
+print("\n--- Removed Data Leakage Rows by STATUS ---")
 print(df_bin[leak_cond]['STATUS'].value_counts())
 
 df_bin = df_bin[~leak_cond].copy()
-print("移除前筆數:", len(df_bin_raw), " 移除後筆數:", len(df_bin))
+print("Rows before cleaning:", len(df_bin_raw), "| Rows after cleaning:", len(df_bin))
 
-# 前後對比 1：各場所類型 (PREMISES_TYPE) 找回率
+# Comparison 1: Recovery rate (%) by premises type (Before vs After)
 table_premises_clean = pd.crosstab(df_bin['PREMISES_TYPE'], df_bin['STATUS'])
 table_premises_clean['Total'] = table_premises_clean['RECOVERED'] + table_premises_clean['STOLEN']
 table_premises_clean['Recovery_Rate_%'] = (table_premises_clean['RECOVERED'] / table_premises_clean['Total']) * 100
@@ -198,18 +150,18 @@ premises_compare = pd.DataFrame({
     'Before_Rate_%': table_premises['Recovery_Rate_%'],
     'After_Rate_%': table_premises_clean['Recovery_Rate_%']
 }).sort_values(by='After_Rate_%', ascending=False)
-print("\n--- 前後對比 1：各場所類型找回率 (%)，移除前 vs 移除後 ---")
+print("\n--- Before vs After Comparison 1: Recovery Rate (%) by Premises Type ---")
 print(premises_compare)
 
-# 前後對比 2：車價中位數 (BIKE_COST)
+# Comparison 2: Median bike cost (Before vs After)
 cost_compare = pd.DataFrame({
     'Before_Median_Cost': df_bin_raw.groupby('STATUS')['BIKE_COST'].median(),
     'After_Median_Cost': df_bin.groupby('STATUS')['BIKE_COST'].median()
 })
-print("\n--- 前後對比 2：STOLEN vs RECOVERED 車價中位數，移除前 vs 移除後 ---")
+print("\n--- Before vs After Comparison 2: Median Bike Cost ---")
 print(cost_compare)
 
-# 前後對比 3：報案延遲小時數（中位數與平均數），移除前 vs 移除後
+# Comparison 3: Reporting delay in hours (Before vs After)
 df_delay_clean = df_bin[df_bin['REPORT_DELAY_HOURS'] >= 0]
 delay_compare = pd.DataFrame({
     'Before_Median_Hrs': df_delay_valid.groupby('STATUS')['REPORT_DELAY_HOURS'].median(),
@@ -217,15 +169,24 @@ delay_compare = pd.DataFrame({
     'Before_Mean_Hrs': df_delay_valid.groupby('STATUS')['REPORT_DELAY_HOURS'].mean(),
     'After_Mean_Hrs': df_delay_clean.groupby('STATUS')['REPORT_DELAY_HOURS'].mean()
 })
-print("\n--- 前後對比 3：報案延遲小時數，移除前 vs 移除後 ---")
+print("\n--- Before vs After Comparison 3: Reporting Delay (Hours) ---")
 print(delay_compare.to_string())
 
+"""
+1. Leakage Identified: PROPERTY - FOUND (68.9%) and POSSESSION PROPERTY OBC UNDER (50.0%)
+   are logged only after police find or seize a bike. Removing 5 such offences drops 147 rows
+   (85 RECOVERED, 62 STOLEN), leaving 40,610 clean records for all subsequent steps.
+2. Premises Shift: Outside drops from 1.36% to 0.88% once street-found bikes are removed,
+   making House the highest (1.03%)—about 1.5x higher than Apartment (0.68%).
+3. Robust Signals: Both the cost gap ($800 vs. $700) and faster reporting (median 13.0 vs.
+   23.0 hrs; mean 123.8 vs. 236.0 hrs) shrink slightly but still hold after cleaning.
+"""
 
-# --- 切入點 4：回答教授前半題——只看「失竊單車 (STOLEN)」內部的特徵關聯 ---
-# 前面切入點 1~3 是比較 STOLEN vs RECOVERED 的差異；這裡補上 STOLEN 本身內部的關聯
+# --- 4. Internal Patterns of Stolen Bikes (STOLEN Only) ---
+# Isolate STOLEN cases to examine internal correlations across location, cost, time, and season
 df_stolen = df_bin[df_bin['STATUS'] == 'STOLEN']
 
-print("\n--- 切入點 4A：失竊單車內部——不同場所 (PREMISES_TYPE) 的筆數、車價中位數與失竊時段中位數 ---")
+print("\n--- Stolen Bikes: Theft Count, Median Cost, and Median Hour by Premises Type ---")
 stolen_by_premises = df_stolen.groupby('PREMISES_TYPE').agg(
     Count=('STATUS', 'count'),
     Median_Cost=('BIKE_COST', 'median'),
@@ -233,9 +194,17 @@ stolen_by_premises = df_stolen.groupby('PREMISES_TYPE').agg(
 ).sort_values(by='Count', ascending=False)
 print(stolen_by_premises)
 
-print("\n--- 切入點 4B：失竊單車內部——各月份 (OCC_MONTH) 失竊筆數（檢查季節性） ---")
+print("\n--- Stolen Bikes: Monthly Theft Count (Seasonality Check) ---")
 print(df_stolen['OCC_MONTH'].value_counts())
 
+"""
+1. Location & Bike Profile: Outside (11,640) and Apartment (10,022) account for 53.8%
+   of all thefts. Commercial ($750) and Apartment ($733) thefts involve pricier bikes,
+   while Transit ($500, 11:00) and Educational ($525, 13:00) reflect daytime commuter bikes.
+2. Seasonality: Thefts peak in summer—June to September accounts for 56.3% of all cases,
+   with July (6,195) over 6.4x higher than February (963) as warmer weather increases
+   cycling volume and outdoor parking exposure.
+"""
 
 #%% 第三步：拿出「視覺化證據 (Evidence)」支撐我們的說法
 """
