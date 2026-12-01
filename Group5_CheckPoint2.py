@@ -259,6 +259,36 @@ plt.xlabel('Status')
 plt.ylabel('Bike Cost ($)')
 plt.show()
 
+# Evidence 1: Bike Cost Comparison Before and After Leakage Removal
+
+fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+
+sns.boxplot(
+    data=df_bin_raw,
+    x='STATUS',
+    y='BIKE_COST',
+    showfliers=False,
+    ax=axes[0]
+)
+axes[0].set_title('Before Leakage Removal')
+axes[0].set_xlabel('Status')
+axes[0].set_ylabel('Bike Cost ($)')
+
+sns.boxplot(
+    data=df_bin,
+    x='STATUS',
+    y='BIKE_COST',
+    showfliers=False,
+    ax=axes[1]
+)
+axes[1].set_title('After Leakage Removal')
+axes[1].set_xlabel('Status')
+axes[1].set_ylabel('Bike Cost ($)')
+
+plt.suptitle('Evidence 1: Bike Cost Comparison')
+plt.tight_layout()
+plt.show()
+
 # 證據圖 2：不同場所類型的「找回率 (%)」移除前 vs 移除後 並排長條圖
 premises_compare.plot(kind='bar', figsize=(9, 4), color=['lightgray', 'teal'])
 plt.title('Evidence 2: Recovery Rate (%) by Premises Type (Before vs After Leakage Removal)')
@@ -271,6 +301,66 @@ plt.show()
 # TODO (留給組員補上): 參考 Exercise 7b 的 table.div(table.sum(1).astype(float), axis=0).plot(kind='bar', stacked=True)
 # 補畫 BIKE_TYPE 或 DIVISION 的找回率圖表當作額外證據。
 
+# Evidence 3: Recovery Rate by Bike Type (After Leakage Removal)
+
+# 1. 建立 BIKE_TYPE 與 STATUS 的交叉表
+table_bike_type = pd.crosstab(
+    df_bin['BIKE_TYPE'].fillna('Unknown'),
+    df_bin['STATUS']
+)
+
+# 2. 確保 STOLEN 和 RECOVERED 兩個欄位都存在
+for status in ['STOLEN', 'RECOVERED']:
+    if status not in table_bike_type.columns:
+        table_bike_type[status] = 0
+
+table_bike_type = table_bike_type[['STOLEN', 'RECOVERED']]
+
+# 3. 計算每種車型內部的比例
+# 每一列加總為 100%，RECOVERED 部分代表該車型的找回率
+bike_type_rate = table_bike_type.div(
+    table_bike_type.sum(axis=1).astype(float),
+    axis=0
+) * 100
+
+# 4. 依照找回率由高到低排序
+bike_type_rate = bike_type_rate.sort_values(
+    by='RECOVERED',
+    ascending=False
+)
+
+# 5. 繪製 100% Stacked Bar Chart
+bike_type_rate.plot(
+    kind='bar',
+    stacked=True,
+    figsize=(10, 5),
+    color=['lightgray', 'teal']
+)
+
+plt.title('Evidence 3: Recovery Rate by Bike Type (After Leakage Removal)')
+plt.xlabel('Bike Type')
+plt.ylabel('Percentage (%)')
+plt.ylim(0, 100)
+plt.xticks(rotation=45)
+plt.legend(title='Status')
+plt.tight_layout()
+plt.show()
+
+# 6. 印出各車型的實際案件數與找回率，方便解讀圖表
+bike_type_summary = table_bike_type.copy()
+bike_type_summary['Total'] = bike_type_summary.sum(axis=1)
+bike_type_summary['Recovery_Rate_%'] = (
+    bike_type_summary['RECOVERED'] /
+    bike_type_summary['Total'] * 100
+)
+
+print("\n--- Evidence 3: Recovery Rate by Bike Type ---")
+print(
+    bike_type_summary.sort_values(
+        by='Recovery_Rate_%',
+        ascending=False
+    )
+)
 
 #%% 第四步：回答教授最後的靈魂拷問——「Why？」（分析結論筆記）
 """
