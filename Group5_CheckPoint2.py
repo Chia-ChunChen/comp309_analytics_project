@@ -354,43 +354,178 @@ print(
     )
 )
 
-#%% 第四步：回答教授最後的靈魂拷問——「Why？」（分析結論筆記）
+#%% Step 4: Analysis and Interpretation (Why?)
 """
-【思考邏輯 - 第四步：為什麼會出現這些關聯？(Why?)】
-數據只告訴我們「發生了什麼 (What)」，以下整理回答教授 "Why?" 的核心推論：
+1. Weak Linear Correlation
 
-1. 為什麼所有數值的線性相關係數都接近 0？（整體找回率 < 1%）
-   - 現實原因：腳踏車體積小、多數車主沒有向警方登記車身序號 (Serial Number)，
-     被偷後很快就被拆解或轉手，所以單靠任何單一欄位都很難直接決定找不找得回來。
-   - 專案意義：這正好證明我們需要用多特徵的「機器學習模型」並處理「類別不平衡」。
+The Pearson correlation coefficients between individual numerical
+features and IS_RECOVERED are close to zero. This indicates weak
+linear relationships between these features and bicycle recovery.
 
-2. 為什麼已找回 (RECOVERED) 的車，中位數價格比未找回 ($700) 高？
-   （移除洩漏列前 $850，移除後 $800，差距縮小但仍存在，所以這個關聯是真的）
-   - 現實原因：高價車、公路車 (RC) 或特殊車種 (BM) 的車主，通常更重視自己的愛車，
-     比較容易保留購買證明與序號、更積極報警並在二手平台追蹤；且特殊車種辨識度高，
-     警方查獲贓物時較容易比對出失主。
+After removing potential data leakage records, only 322 out of
+40,610 bicycles were recovered, giving a recovery rate of 0.79%.
 
-3. 為什麼原本看起來「戶外 (Outside) 找回率最高」，移除洩漏列後卻變成獨棟住宅 (House) 最高？
-   - 數據原因（先檢討自己）：移除前 Outside 1.36% 最高，但其中很多 RECOVERED 是
-     PROPERTY - FOUND 這類「車子在街上被撿到才登記」的案件，PREMISES_TYPE 記錄的是撿到的地點，
-     不是失竊地點。移除後 Outside 掉到 0.88%，House 1.03% 變第一，Apartment 只有 0.68%。
-   - 現實原因（推論）：獨棟住宅失竊多半是自家車庫 / 前院，車主很快發現並報案，也比較會保留
-     購買證明與序號；公寓地下室或儲藏室常是集團有計畫下手，車輛容易直接被整批運走銷贓，
-     所以 House 約為 Apartment 的 1.5 倍。
+The dataset is highly imbalanced. Multiple features and nonlinear
+relationships should be considered when building predictive models.
 
-4. 為什麼年份較早的案件 (OCC_YEAR 較小) 找回比例略高？
-   - 現實原因：時間經過越久，失竊車在後續警方路檢或破獲贓車集團時被找回的累積機會越高。
-   
-5. （對應 1C 與 3B）：為什麼越快報案的車較容易找回？
-   - 數據確認：移除洩漏列前，RECOVERED 報案延遲中位數 8 小時、平均 105.1 小時；因為 PROPERTY - FOUND
-     常常 OCC_DATE = REPORT_DATE 且同小時登記，會把延遲拉低。移除後中位數升到 13 小時、平均升到 123.8 小時，
-     但仍明顯快於 STOLEN（中位數 23 小時、平均 236.0 小時），所以「越快報案越容易找回」的關聯在清理後依然成立。
-   - 現實原因：腳踏車體積小、拆解轉手極快，黃金時間內報案能讓警方在巡邏或查獲現場即時比對失主。
 
-6. （對應切入點 4）：為什麼夏季（6–9 月）失竊量暴增、且不同場所車價不同？多倫多冬季嚴寒降雪導致騎車人數銳減；商業區與公寓住戶多停放中高階單車，而校園與捷運站周邊多為學生與通勤族的平價代步車。
+2. Bike Cost and Recovery
+
+Before leakage removal, the median cost of recovered bicycles
+was $850, compared with $700 for unrecovered bicycles.
+
+After leakage removal, the median cost of recovered bicycles
+decreased to $800, while the median cost of unrecovered bicycles
+remained at $700.
+
+One possible explanation is that owners of expensive bicycles
+may be more likely to keep purchase receipts and serial numbers.
+They may also make greater efforts to recover their bicycles.
+
+However, the dataset does not directly confirm these explanations.
+
+
+3. Premises Type and Data Leakage
+
+Before leakage removal, Outside had the highest recovery rate
+at 1.36%.
+
+After leakage removal, the recovery rate for Outside decreased
+to 0.88%, while House had the highest recovery rate at 1.03%.
+Apartment had a recovery rate of 0.68%.
+
+Some offence categories, such as PROPERTY - FOUND, may contain
+information recorded after a bicycle was recovered.
+
+Removing these records reduces potential data leakage and
+changes the interpretation of the results.
+
+Differences in security conditions and reporting behavior may
+also explain the differences between premises types.
+
+
+
+4. Occurrence Year and Recovery
+
+Earlier years generally had higher recovery rates.
+For example, the recovery rate was 1.14% in 2014
+and 0.33% in 2025.
+
+Older cases may have had more time for investigation
+and recovery. However, the recovery rate does not
+decrease consistently every year.
+
+Some older years also contain very few records,
+which may make their recovery rates unreliable.
+
+5. Reporting Delay and Recovery
+
+5. Reporting Delay and Recovery
+
+After leakage removal, the median reporting delay
+was 13 hours for recovered bicycles and 23 hours
+for unrecovered bicycles.
+
+Bicycles reported within 6 hours had a recovery
+rate of 1.32%, compared with 0.60% for bicycles
+reported after 48 hours.
+
+The recovery rate of the first group was approximately
+2.22 times that of the last group.
+
+Earlier reporting may provide more opportunities
+for police to recover stolen bicycles.
+
+However, recovery rates do not decrease consistently
+across all reporting delay groups. This association
+does not prove causation.
+
+
+
+6. Seasonal and Location Patterns
+
+July had the highest number of unrecovered bicycle cases
+(6,195), while February had the lowest number (963).
+
+Warmer weather may encourage more people to ride bicycles,
+increasing the number of bicycles parked in public places.
+
+Commercial premises had a median bicycle cost of $750,
+compared with approximately $525 at educational premises
+and $500 at transit locations.
+
+These differences may reflect different bicycle usage patterns.
+
+However, the dataset does not include the total number of
+bicycles or cyclists at each location. Therefore, these
+findings describe reported cases rather than actual theft risk.
 """
+# Step 4.1: Overall Recovery Rate After Leakage Removal 计算整体找回率
+
+print("\n--- Step 4.1: Overall Recovery Rate ---")
+
+total_cases = len(df_bin)
+recovered_cases = df_bin['IS_RECOVERED'].sum()
+recovery_rate = recovered_cases / total_cases * 100
+
+print("Total Cases:", total_cases)
+print("Recovered Cases:", recovered_cases)
+print("Recovery Rate (%):", round(recovery_rate, 2))
 
 
+# Step 4.2: Correlation After Leakage Removal 	重新计算相关系数
+
+print("\n--- Step 4.2: Correlation After Leakage Removal ---")
+
+numeric_features = ['BIKE_COST', 'BIKE_SPEED', 'OCC_HOUR',
+                    'OCC_YEAR', 'REPORT_DELAY_HOURS',
+                    'IS_RECOVERED']
+
+clean_corr = df_bin[numeric_features].corr()
+
+print(clean_corr['IS_RECOVERED'].round(4))
+
+
+# Step 4.3: Recovery Rate by Occurrence Year 计算每年的找回率
+
+print("\n--- Step 4.3: Recovery Rate by Year ---")
+
+year_summary = df_bin.groupby('OCC_YEAR')['IS_RECOVERED'].agg(
+    ['count', 'sum', 'mean']
+)
+
+year_summary.columns = ['Total_Cases', 'Recovered_Count',
+                        'Recovery_Rate_%']
+
+year_summary['Recovery_Rate_%'] *= 100
+
+print(year_summary.round(4))
+
+
+# Step 4.4: Recovery Rate by Reporting Delay 按报案延迟分组
+
+print("\n--- Step 4.4: Recovery Rate by Reporting Delay ---")
+
+delay_data = df_bin[df_bin['REPORT_DELAY_HOURS'] >= 0].copy()
+
+delay_data['Delay_Group'] = pd.cut(
+    delay_data['REPORT_DELAY_HOURS'],
+    bins=[0, 6, 12, 24, 48, np.inf],
+    labels=['0-6 Hours', '6-12 Hours', '12-24 Hours',
+            '24-48 Hours', 'Over 48 Hours'],
+    include_lowest=True
+)
+
+delay_summary = delay_data.groupby(
+    'Delay_Group', observed=True
+)['IS_RECOVERED'].agg(['count', 'sum', 'mean'])
+
+delay_summary.columns = ['Total_Cases', 'Recovered_Count',
+                         'Recovery_Rate_%']
+
+delay_summary['Recovery_Rate_%'] *= 100
+
+print(delay_summary.round(4))
 #%% 第五步（延伸示範 A）：Decision Tree 基礎概念（參考教授 Exercise 8 範例）
 """
 【為什麼在這裡加入 Decision Tree？】
