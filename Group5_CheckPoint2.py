@@ -109,7 +109,6 @@ print(table_type_filtered.head(10))
 """
 1. Premises Type: Outside (1.36%) and House (1.20%) initially show the highest recovery
    rates, while Apartment (0.74%) and Educational (0.39%) are much lower.
-   Note: Outside's lead will be re-checked after removing data leakage.
 2. Bike Type: Distinctive or higher-value types—BMX (2.14%), Road/Racer (1.43%), and
    Electric (1.25%)—recover more often than Regular (0.76%) or Folding (0.51%) bikes.
 """
@@ -206,19 +205,14 @@ print(df_stolen['OCC_MONTH'].value_counts())
    cycling volume and outdoor parking exposure.
 """
 
-#%% 第三步：拿出「視覺化證據 (Evidence)」支撐我們的說法
 """
-【思考邏輯 - 第三步】
-口頭跟教授說「貴的車比較容易找回」或「戶外比公寓容易找回」沒有說服力，
-必須拿出直接對應第二步的圖表當作證據（以下圖表都使用切入點 3B 移除洩漏列之後的資料）：
-1. 證據圖 1（數值證據）：並排盒鬚圖 (Boxplot)，對比 STOLEN 和 RECOVERED 的車價中位數差異
-   （加上 showfliers=False 隱藏極端值，讓箱子清楚對比）。移除洩漏列後，RECOVERED 中位數
-   從 $850 降到 $800，但仍高於 STOLEN 的 $700，代表「車價較高較容易找回」的關聯還在。
-2. 證據圖 2（類別證據 + 前後對比）：把各場所「找回率 (%)」的移除前 / 移除後畫成並排長條圖。
-   移除前 Outside (戶外) 找回率最高 (1.36%)，看起來將近 Apartment (公寓, 0.74%) 的兩倍；
-   但移除洩漏列後 Outside 掉到 0.88%，變成 House (獨棟, 1.03%) 最高，Apartment 最低之一 (0.68%)。
-   → 證明原本「戶外最容易找回」大部分是 Data Leakage 造成的假象（被撿到的車都登記在戶外）。
+Conclusion:
+Although overall bike recovery is under 1%, the most actionable factor for getting
+a stolen bike back is reporting it to the police as soon as possible (median 13 hrs
+vs. 23 hrs), alongside higher bike value ($800 vs. $700) and house premises (1.03%).
 """
+
+#%% Step 3
 
 # Evidence 1: Bike Cost Comparison Before and After Leakage Removal
 
@@ -250,7 +244,6 @@ plt.suptitle('Evidence 1: Bike Cost Comparison')
 plt.tight_layout()
 plt.show()
 
-# 證據圖 2：不同場所類型的「找回率 (%)」移除前 vs 移除後 並排長條圖
 premises_compare.plot(kind='bar', figsize=(9, 4), color=['lightgray', 'teal'])
 plt.title('Evidence 2: Recovery Rate (%) by Premises Type (Before vs After Leakage Removal)')
 plt.xlabel('Premises Type')
@@ -260,37 +253,29 @@ plt.tight_layout()
 plt.show()
 
 # Evidence 3: Recovery Rate by Bike Type (After Leakage Removal)
-
-# 1. 建立 BIKE_TYPE 與 STATUS 的交叉表
 table_bike_type = pd.crosstab(
     df_bin['BIKE_TYPE'].fillna('Unknown'),
     df_bin['STATUS']
 )
 
-# 2. 確保 STOLEN 和 RECOVERED 兩個欄位都存在
 for status in ['STOLEN', 'RECOVERED']:
     if status not in table_bike_type.columns:
         table_bike_type[status] = 0
 
 table_bike_type = table_bike_type[['STOLEN', 'RECOVERED']]
 
-# 只看案件總數 >= 50 的車種，避免樣本太少造成比例失真
 table_bike_type = table_bike_type[table_bike_type.sum(axis=1) >= 50]
 
-# 3. 計算每種車型內部的比例
-# 每一列加總為 100%，RECOVERED 部分代表該車型的找回率
 bike_type_rate = table_bike_type.div(
     table_bike_type.sum(axis=1).astype(float),
     axis=0
 ) * 100
 
-# 4. 依照找回率由高到低排序
 bike_type_rate = bike_type_rate.sort_values(
     by='RECOVERED',
     ascending=False
 )
 
-# 5. 繪製 100% Stacked Bar Chart
 bike_type_rate.plot(
     kind='bar',
     stacked=True,
@@ -307,7 +292,6 @@ plt.legend(title='Status')
 plt.tight_layout()
 plt.show()
 
-# 6. 印出各車型的實際案件數與找回率，方便解讀圖表
 bike_type_summary = table_bike_type.copy()
 bike_type_summary['Total'] = bike_type_summary.sum(axis=1)
 bike_type_summary['Recovery_Rate_%'] = (
@@ -756,14 +740,7 @@ plt.legend()
 plt.tight_layout()
 plt.show()
 
-#%% 第六步：K-Means 分群、K 值比較與案件輪廓
-"""
-目的：探索地理區域，以及車價與失竊時間的案件類型。
-沿用前面排除 UNKNOWN 與疑似洩漏罪名之後的 df_bin。
-STATUS / IS_RECOVERED 不參與分群，只用來描述各群的找回比例。
-Elbow 圖輔助觀察；在 K=2..10 中，選抽樣 Silhouette 最高的 K。
-這個選擇只代表目前特徵與候選範圍內的比較，不代表唯一正確的 K。
-"""
+#%% Step 6
 
 from matplotlib.colors import BoundaryNorm
 from sklearn.cluster import KMeans
@@ -776,7 +753,6 @@ step6_sample_limit = 2000
 
 
 def compare_kmeans(features, title):
-    """在完整有效資料上訓練，用固定的同一批抽樣列比較 Silhouette。"""
     features = np.asarray(features, dtype=float)
     if not np.isfinite(features).all():
         raise ValueError(title + ': features contain missing/infinite values')
@@ -792,7 +768,6 @@ def compare_kmeans(features, title):
     best_model = None
     best_score = -np.inf
 
-    # 限制執行緒數，避免小維度資料在多核心環境產生過多排程負擔。
     with threadpool_limits(limits=2):
         for k in range(1, max_k + 1):
             candidate = KMeans(n_clusters=k, random_state=step6_seed, n_init=10)
@@ -841,7 +816,6 @@ def compare_kmeans(features, title):
 
 
 def cluster_summary(data):
-    """總案件數包含 STOLEN 與 RECOVERED，避免把兩者都標成未找回案件。"""
     summary = data.groupby('clust').agg(
         Total_Cases=('STATUS', 'size'),
         Recovered_Count=('IS_RECOVERED', 'sum'),
@@ -861,20 +835,15 @@ for column in ['LONG_WGS84', 'LAT_WGS84', 'BIKE_COST', 'OCC_HOUR']:
     step6_data[column] = pd.to_numeric(step6_data[column], errors='coerce')
 step6_data['IS_RECOVERED'] = (step6_data['STATUS'] == 'RECOVERED').astype(int)
 
-# 6.1 地理分群：用大多倫多周邊的合理範圍排除 (0,0)、缺失及明顯異常座標。
-# 這是座標品質篩選，不是依行政邊界進行 point-in-polygon 判斷。
 geo_cond = (
     step6_data['LAT_WGS84'].between(43.5, 43.9)
     & step6_data['LONG_WGS84'].between(-79.7, -79.0)
 )
 df_geo = step6_data.loc[geo_cond].copy()
-# 無效車價不影響地理分群，但不列入各區車價中位數。
 df_geo['BIKE_COST'] = df_geo['BIKE_COST'].where(df_geo['BIKE_COST'] > 0)
 if len(df_geo) < 3:
     raise ValueError('Step 6: insufficient valid geographic records')
 
-# 用本地平面近似將經緯度轉成公里，保留東西/南北距離的大致比例。
-# 比起分別 Min-Max 縮放兩軸，更容易解釋為地理距離；不是精確測地距離。
 lat_origin = df_geo['LAT_WGS84'].mean()
 lon_origin = df_geo['LONG_WGS84'].mean()
 geo_coords = pd.DataFrame({
@@ -911,9 +880,6 @@ fig.tight_layout()
 plt.show()
 plt.close(fig)
 
-# 6.2 車價與失竊時段分群：只保留正車價、整數且介於 0..23 的有效時段。
-# 車價缺失、0 或負值不補成典型價格，以免產生人造的價格群。
-# log1p 壓縮高價離群值的影響；不直接把 $120,000 當成一般車價尺度。
 cost_time_cond = (
     np.isfinite(step6_data['BIKE_COST']) & (step6_data['BIKE_COST'] > 0)
     & step6_data['OCC_HOUR'].between(0, 23)
@@ -926,8 +892,6 @@ if len(df_cost_time) < 3:
 cost_scaler = StandardScaler()
 cost_scaled = cost_scaler.fit_transform(np.log1p(df_cost_time[['BIKE_COST']])).ravel()
 hour_angle = 2 * np.pi * df_cost_time['OCC_HOUR'].to_numpy() / 24
-# sin/cos 保持時鐘的圓形距離：23 點與 0 點相鄰，不把午夜當成人為斷點。
-# 使用一個標準化車價維度與單位圓時段特徵；不同權重可能得到不同分群。
 cost_time_features = np.column_stack([cost_scaled, np.sin(hour_angle), np.cos(hour_angle)])
 model_cost_time, cost_time_k_scores = compare_kmeans(
     cost_time_features, 'Bike Cost and Occurrence Time Clustering'
@@ -943,7 +907,6 @@ print('\n--- Cost/time cluster profiles ---')
 print(cost_time_summary.round(4).to_string())
 print('Excluded missing/invalid cost or hour:', len(step6_data) - len(df_cost_time))
 
-# 顯示最多 8,000 筆，降低圖面重疊；模型與統計仍使用全部有效資料。
 plot_cost_time = df_cost_time.sample(n=min(8000, len(df_cost_time)), random_state=step6_seed)
 cost_time_k = model_cost_time.n_clusters
 fig, ax = plt.subplots(figsize=(10, 6))
