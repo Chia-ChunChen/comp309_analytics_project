@@ -251,17 +251,9 @@ print(df_stolen['OCC_MONTH'].value_counts())
    → 證明原本「戶外最容易找回」大部分是 Data Leakage 造成的假象（被撿到的車都登記在戶外）。
 """
 
-# 證據圖 1：STOLEN vs RECOVERED 的車價對比盒鬚圖（移除洩漏列後）
-plt.figure(figsize=(7, 5))
-sns.boxplot(data=df_bin, x='STATUS', y='BIKE_COST', showfliers=False)
-plt.title('Evidence 1: Bike Cost Comparison (Stolen vs Recovered, Leakage Removed)')
-plt.xlabel('Status')
-plt.ylabel('Bike Cost ($)')
-plt.show()
-
 # Evidence 1: Bike Cost Comparison Before and After Leakage Removal
 
-fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
 
 sns.boxplot(
     data=df_bin_raw,
@@ -298,9 +290,6 @@ plt.xticks(rotation=30)
 plt.tight_layout()
 plt.show()
 
-# TODO (留給組員補上): 參考 Exercise 7b 的 table.div(table.sum(1).astype(float), axis=0).plot(kind='bar', stacked=True)
-# 補畫 BIKE_TYPE 或 DIVISION 的找回率圖表當作額外證據。
-
 # Evidence 3: Recovery Rate by Bike Type (After Leakage Removal)
 
 # 1. 建立 BIKE_TYPE 與 STATUS 的交叉表
@@ -315,6 +304,9 @@ for status in ['STOLEN', 'RECOVERED']:
         table_bike_type[status] = 0
 
 table_bike_type = table_bike_type[['STOLEN', 'RECOVERED']]
+
+# 只看案件總數 >= 50 的車種，避免樣本太少造成比例失真
+table_bike_type = table_bike_type[table_bike_type.sum(axis=1) >= 50]
 
 # 3. 計算每種車型內部的比例
 # 每一列加總為 100%，RECOVERED 部分代表該車型的找回率
