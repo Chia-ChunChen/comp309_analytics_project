@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Toronto Bicycle Theft Recovery Predictor - Group 5</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 30px;
+        }
+
+        .card {
+            max-width: 560px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 28px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #1b4965;
+        }
+
+        p.subtitle {
+            color: #555;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-top: 12px;
+            font-weight: bold;
+            font-size: 14px;
+            color: #333;
+        }
+
+        input,
+        select {
+            width: 100%;
+            padding: 8px 10px;
+            margin-top: 5px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            box-sizing: border-box;
+            font-size: 14px;
+        }
+
+        .btn-row {
+            margin-top: 22px;
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            flex: 1;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        .btn-submit {
+            background: #1b4965;
+            color: #fff;
+        }
+
+        .btn-submit:hover {
+            background: #13364b;
+        }
+
+        .btn-reset {
+            background: #e0e0e0;
+            color: #333;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 20px;
+            font-size: 12px;
+            color: #777;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h2>Toronto Bicycle Recovery Predictor</h2>
+        <p class="subtitle">Active Model: <strong>{{ model_name }}</strong></p>
+
+        <form action="/result" method="POST">
+            <label for="BIKE_COST">Bike Cost (CAD $):</label>
+            <input type="number" id="BIKE_COST" name="BIKE_COST" step="any" min="0" value="1200" required>
+
+            <label for="BIKE_SPEED">Bike Speed (Number of Gears):</label>
+            <input type="number" id="BIKE_SPEED" name="BIKE_SPEED" min="0" max="35" value="18" required>
+
+            <label for="OCC_HOUR">Occurrence Hour (0 - 23):</label>
+            <input type="number" id="OCC_HOUR" name="OCC_HOUR" min="0" max="23" value="14" required>
+
+            <label for="OCC_YEAR">Occurrence Year:</label>
+            <input type="number" id="OCC_YEAR" name="OCC_YEAR" min="2014" max="2026" value="2024" required>
+
+            <label for="REPORT_DELAY_HOURS">Reporting Delay (Hours after theft):</label>
+            <input type="number" id="REPORT_DELAY_HOURS" name="REPORT_DELAY_HOURS" step="any" min="0" value="4"
+                required>
+
+            <label for="PREMISES_TYPE">Premises Type:</label>
+            <select id="PREMISES_TYPE" name="PREMISES_TYPE">
+                <option value="House">House</option>
+                <option value="Outside">Outside</option>
+                <option value="Apartment">Apartment</option>
+                <option value="Commercial">Commercial</option>
+                <option value="Educational">Educational</option>
+                <option value="Transit">Transit</option>
+                <option value="Other">Other</option>
+            </select>
+
+            <label for="BIKE_TYPE">Bike Type:</label>
+            <select id="BIKE_TYPE" name="BIKE_TYPE">
+                <option value="MT">MT (Mountain)</option>
+                <option value="RG">RG (Regular)</option>
+                <option value="RC">RC (Racer / Road)</option>
+                <option value="EL">EL (Electric)</option>
+                <option value="BM">BM (BMX)</option>
+                <option value="SC">SC (Scooter / Hybrid)</option>
+                <option value="TO">TO (Touring)</option>
+                <option value="FO">FO (Folding)</option>
+                <option value="OT">OT (Other)</option>
+            </select>
+
+            <div class="btn-row">
+                <button type="submit" class="btn-submit">Predict</button>
+                <button type="reset" class="btn-reset">Reset</button>
+            </div>
+        </form>
+
+        <footer>
+            Created by Group 5 (Po-Kai Chao, Chia Chun Chen, Ruifeng Jin, Huiyu Ren, Xinya Tang) &copy; COMP309
+        </footer>
+    </div>
+</body>
+
+</html>
