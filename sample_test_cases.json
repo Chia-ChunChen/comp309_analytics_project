@@ -1,0 +1,38 @@
+[
+  {
+    "BIKE_COST": 2000.0,
+    "BIKE_SPEED": 21.0,
+    "OCC_HOUR": 14,
+    "OCC_YEAR": 2014,
+    "REPORT_DELAY_HOURS": 117,
+    "PREMISES_TYPE": "Commercial",
+    "BIKE_TYPE": "RG"
+  },
+  {
+    "BIKE_COST": 2200.0,
+    "BIKE_SPEED": 9.0,
+    "OCC_HOUR": 9,
+    "OCC_YEAR": 2023,
+    "REPORT_DELAY_HOURS": 143,
+    "PREMISES_TYPE": "Apartment",
+    "BIKE_TYPE": "TO"
+  },
+  {
+    "BIKE_COST": 1600.0,
+    "BIKE_SPEED": 24.0,
+    "OCC_HOUR": 23,
+    "OCC_YEAR": 2017,
+    "REPORT_DELAY_HOURS": 12,
+    "PREMISES_TYPE": "Apartment",
+    "BIKE_TYPE": "RG"
+  },
+  {
+    "BIKE_COST": 100.0,
+    "BIKE_SPEED": 10.0,
+    "OCC_HOUR": 15,
+    "OCC_YEAR": 2016,
+    "REPORT_DELAY_HOURS": 841,
+    "PREMISES_TYPE": "Educational",
+    "BIKE_TYPE": "TO"
+  }
+]
